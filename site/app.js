@@ -9,7 +9,10 @@ import {installMotion,celebrateTask} from "./motion.js";
 import {configured,getUser,googleSignIn,signOut,membership,requestMembership,liveWorkspace,addLiveTask,editLiveTask,setLiveTaskStatus,addLiveLog,editLiveLog,sendLiveMessage,approveMembership,updateMemberRole,sendMagicLink,addLiveProject,editLiveProject,addLiveEvent,editLiveEvent,addLiveAnnouncement,removeLiveAnnouncement,removeLiveLog,requestHigherRole,decideHigherRole,getLiveProfile,saveLiveProfile,updateOwnSubgroup,subscribeTeam,reportTeamMessage,reviewTeamReport,setMessageVisibility,createEngineeringLink,deleteEngineeringLink,requestPart,setPartStatus,createInventoryItem,updateInventoryItem,createBomLine,updateBomLine,removeBomLine,createProjectMilestone,updateProjectMilestone,removeProjectMilestone,addTaskDependency,removeTaskDependency,addEventChecklistItem,editEventChecklistItem,setChecklistStatus,deleteEventChecklistItem} from "./supabase.js";
 
 const app=document.getElementById("app");
-const state={team:sessionStorage.getItem("blueprint-selected-team")||null,view:"overview",filter:"all",channel:"general",modal:null,menu:false,editingTaskId:null,editingProjectId:null,editingLogId:null,editingEventId:null,editingStockId:null,editingBomId:null,editingMilestoneId:null,planningProjectId:null,dependencyTaskId:null,checklistEventId:null,editingChecklistId:null,reportMessageId:null,linkProjectId:null,profile:null,authNotice:"",unsubscribe:null,subscriptionTeam:null,refreshBusy:false,realtimeTimer:null,taskScope:"all",rolePreview:null,mode:configured()?"live":"demo",user:null,member:null,data:null,loading:false,error:""};
+const previewQuery=new URLSearchParams(window.location?.search||"");
+const publicPreview=previewQuery.get("preview")==="1";
+const previewTeam=teams.some(t=>t.id===previewQuery.get("team"))?previewQuery.get("team"):"1810";
+const state={team:publicPreview?previewTeam:(sessionStorage.getItem("blueprint-selected-team")||null),view:"overview",filter:"all",channel:"general",modal:null,menu:false,editingTaskId:null,editingProjectId:null,editingLogId:null,editingEventId:null,editingStockId:null,editingBomId:null,editingMilestoneId:null,planningProjectId:null,dependencyTaskId:null,checklistEventId:null,editingChecklistId:null,reportMessageId:null,linkProjectId:null,profile:null,authNotice:"",unsubscribe:null,subscriptionTeam:null,refreshBusy:false,realtimeTimer:null,taskScope:"all",rolePreview:null,mode:publicPreview||!configured()?"demo":"live",user:null,member:null,data:null,loading:false,error:""};
 const glyphs={
  overview:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
  tasks:'<path d="M9 5h12M9 12h12M9 19h12"/><path d="m3 5 1.3 1.3L6.5 4M3 12l1.3 1.3L6.5 11M3 19l1.3 1.3L6.5 18"/>',
@@ -143,7 +146,7 @@ function renderOverview(){
    '<div class="feed-text"><b>'+e(x.title)+'</b><p>'+e(x.body)+'</p></div></div>'
   ).join("")||'<div class="empty">No announcements yet.</div>'
  );
- const digest=section(
+ const digest=state.mode==="demo"?section("Subsystem readiness",'<button data-view="projects">Explore projects →</button>',d.projects.slice(0,4).map(x=>'<div class="demo-subsystem"><div class="progress-head"><b>'+e(x.name)+'</b><span>'+e(x.progress)+'%</span></div><div class="track"><i style="width:'+Math.max(0,Math.min(100,Number(x.progress)||0))+'%"></i></div></div>').join("")):section(
   "Blueprint brief","",
   '<div class="hint">An optional nightly engineering digest is planned for a future release. No AI summaries or notifications are enabled.</div>'
  );
@@ -155,7 +158,7 @@ function renderOverview(){
   '<button type="button" class="blueprint-orbit" data-orbit-pulse title="Move your pointer nearby or click" aria-label="Pulse the interactive Blueprint compass">'+
   '<span class="orbit-rim" aria-hidden="true"></span><span class="orbit-axis" aria-hidden="true"></span>'+
   '<span class="orbit-center" aria-hidden="true"></span><span class="orbit-caption" aria-hidden="true">BP / 01</span></button>'
- )+sampleNote()+'<div class="stats">'+statHtml+'</div>'+
+ )+sampleNote()+(state.mode==="demo"?'<section class="demo-tour"><div><span class="eyebrow">INTERACTIVE PRODUCT DEMO / TEAM '+e(state.team)+'</span><h2>Explore a build season.</h2><p>Try real workspace interactions using fictional team data. Your changes stay on this device.</p></div><div class="demo-tour-actions"><button type="button" class="btn primary" data-view="projects">'+icon("projects")+' Explore robot projects</button><button type="button" class="btn" data-view="tasks">'+icon("tasks")+' Try task management</button><button type="button" class="btn" data-view="messages">'+icon("messages")+' Open team chat</button></div></section>':"")+'<div class="stats">'+statHtml+'</div>'+
  '<div class="overview-grid">'+priorities+season+activity+calendar+teamNotices+digest+'</div>';
 }
 
@@ -429,10 +432,11 @@ function sidebar(){
 function shell(){
  const views={overview:renderOverview,announcements:renderAnnouncements,tasks:renderTasks,logs:renderLogs,projects:renderProjects,messages:renderMessages,calendar:renderCalendar,people:renderPeople,admin:renderAdmin,safety:renderSafety,manufacturing:renderManufacturing,inventory:renderInventory,profile:renderProfile,settings:renderSettings};
  const labels={overview:"Overview",announcements:"Announcements",tasks:"Tasks",logs:"Build log",projects:"Robot projects",messages:"Messages",calendar:"Calendar",people:"Members",admin:"Membership",safety:"Moderation",manufacturing:"Manufacturing",inventory:"Inventory",profile:"My profile",settings:"Settings"};
- return '<div class="shell">'+sidebar()+'<main class="main"><div class="bar"><div class="actions"><button class="round-button mobile-toggle" data-action="menu" aria-label="Open menu">'+icon("menu")+'</button><div class="crumb">Team '+e(state.team)+' <span>/</span> '+labels[state.view]+'</div></div><div class="bar-right"><span class="eyebrow" style="letter-spacing:.8px">'+new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})+'</span><button class="round-button" aria-label="Refresh workspace" data-action="refresh-live" title="Refresh workspace">↻</button><button class="round-button" aria-label="Notifications" data-action="notifications">'+icon("bell")+'</button><span class="bar-avatar">'+(state.mode==="demo"?"BP":"TM")+'</span></div></div>'+previewBanner()+'<div class="content enter" data-dom-key="view-'+e(state.view)+'">'+(views[state.view]||renderOverview)()+'</div></main></div>';
+ return '<div class="shell">'+sidebar()+'<main class="main"><div class="bar"><div class="actions"><button class="round-button mobile-toggle" data-action="menu" aria-label="Open menu">'+icon("menu")+'</button><div class="crumb">Team '+e(state.team)+' <span>/</span> '+labels[state.view]+'</div></div><div class="bar-right">'+(state.mode==="demo"?'<span class="demo-top-tag">PUBLIC DEMO</span>':"")+'<span class="eyebrow" style="letter-spacing:.8px">'+new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})+'</span><button class="round-button" aria-label="Refresh workspace" data-action="refresh-live" title="Refresh workspace">↻</button><button class="round-button" aria-label="Notifications" data-action="notifications">'+icon("bell")+'</button><span class="bar-avatar">'+(state.mode==="demo"?"BP":"TM")+'</span></div></div>'+previewBanner()+'<div class="content enter" data-dom-key="view-'+e(state.view)+'">'+(views[state.view]||renderOverview)()+'</div></main></div>';
 }
+function previewLink(){return '<a class="btn primary public-preview-link" href="?preview=1&amp;team=1810">Explore live demo '+icon("arrow",18)+'</a>';}
 function landing(){
- return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div><small>ROBOTICS TEAM MANAGEMENT</small></div><main class="landing-inner enter"><span class="eyebrow">THE WORK BEHIND THE ROBOT</span><h1>A better place<br>to <em>build together.</em></h1><p class="landing-intro">Tasks, conversations, engineering logs and team progress. Organized around the people actually building the robot.</p><div class="team-choices">'+teams.map(t=>'<button class="team-choice" data-team="'+t.id+'"><strong>'+t.id+'</strong><span>'+e(t.name)+'</span><small>'+(state.mode==="demo"?"OPEN PREVIEW":"CONTINUE TO SIGN IN")+' &nbsp; →</small></button>').join("")+'</div><div style="margin-top:18px"><span class="demo-label">'+(state.mode==="demo"?"PREVIEW MODE · SAMPLE DATA":"PRIVATE TEAM ACCESS")+'</span></div></main><footer class="landing-foot"><span>Blueprint · Made for the build season</span><span>Teams 1810 & 9316</span></footer></div>';
+ return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div><small>ROBOTICS TEAM MANAGEMENT</small></div><main class="landing-inner enter"><span class="eyebrow">THE WORK BEHIND THE ROBOT</span><h1>A better place<br>to <em>build together.</em></h1><p class="landing-intro">Tasks, conversations, engineering logs and team progress. Organized around the people actually building the robot.</p>'+(state.mode==="live"?'<section class="public-preview-entry"><div><span class="eyebrow">NO ACCOUNT REQUIRED</span><h2>Take a look inside.</h2><p>Explore the full robotics workspace with fictional data. Try tasks, projects, messages and more.</p></div>'+previewLink()+'</section><p class="eyebrow private-entry-label">TEAM MEMBERS · SIGN IN BELOW</p>':"")+'<div class="team-choices">'+teams.map(t=>'<button class="team-choice" data-team="'+t.id+'"><strong>'+t.id+'</strong><span>'+e(t.name)+'</span><small>'+(state.mode==="demo"?"OPEN PREVIEW":"CONTINUE TO SIGN IN")+' &nbsp; →</small></button>').join("")+'</div><div style="margin-top:18px"><span class="demo-label">'+(state.mode==="demo"?"PREVIEW MODE · SAMPLE DATA":"PRIVATE TEAM ACCESS")+'</span></div></main><footer class="landing-foot"><span>Blueprint · Made for the build season</span><span>Teams 1810 & 9316</span></footer></div>';
 }
 function authPage(){
  const t=currentTeam();
@@ -440,20 +444,20 @@ function authPage(){
  const message=state.authNotice?notice('<b>Email sent.</b> '+e(state.authNotice)):"";
  const form=state.user?'<form id="request-form"><div class="form-group"><label for="join-name">Your name</label><input id="join-name" class="field" name="name" maxlength="80" required placeholder="First and last name" value="'+e(state.user.user_metadata?.full_name||"")+'"></div><div class="form-group"><label for="join-group">Subgroup</label><select id="join-group" class="field" name="subgroup">'+groups.map(x=>'<option>'+e(x)+'</option>').join("")+'</select></div><button class="btn primary" type="submit">Join team as Member</button></form>':
    '<button class="btn primary" data-action="google-signin">Continue with Google →</button><p class="small-muted" style="text-align:center;margin:18px 0 7px">or sign in by email</p><form id="magic-link-form"><label for="auth-email" class="sr-only">Email address</label><input id="auth-email" name="email" class="field" type="email" autocomplete="email" placeholder="School or personal email" maxlength="254" required><button class="btn" style="width:100%;margin-top:10px" type="submit">Send sign-in link</button></form>'+message;
- return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="team-box">'+e(t.id)+'</span><span class="eyebrow">'+e(t.name)+'</span><h1>'+(!state.user?"Welcome to Blueprint.":"Join the workspace.")+'</h1><p>'+(!state.user?"Sign in with Google to access your team. Verified school accounts can enter as Members when their email domain is authorized; other accounts request access.":"Choose your subgroup. Authorized school Google accounts join immediately as Members. Other accounts will be reviewed by a team administrator.")+'</p>'+subtitle+form+'<div class="access-actions">'+button("Explore sample workspace","open-preview")+(state.user?button("Sign out / switch account","sign-out"):"")+'</div></main></div>';
+ return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="team-box">'+e(t.id)+'</span><span class="eyebrow">'+e(t.name)+'</span><h1>'+(!state.user?"Welcome to Blueprint.":"Join the workspace.")+'</h1><p>'+(!state.user?"Sign in with Google to access your team. Verified school accounts can enter as Members when their email domain is authorized; other accounts request access.":"Choose your subgroup. Authorized school Google accounts join immediately as Members. Other accounts will be reviewed by a team administrator.")+'</p>'+subtitle+form+'<div class="access-actions">'+button("Explore interactive demo (no account)","open-preview","primary")+(state.user?button("Sign out / switch account","sign-out"):"")+'</div></main></div>';
 }
 
 function waitingPage(){
- return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">ACCESS REQUEST</span><h1>Waiting for approval.</h1><p>Your membership request for Team '+e(state.team)+' has been received. A team administrator must approve access before you can view private information.</p>'+notice('Nothing from the team workspace is available until membership is approved.')+'<div class="access-account"><span>Signed in as</span><b>'+e(state.user?.email||"Verified account")+'</b></div><div class="access-actions">'+button("Check again","refresh-access","primary")+button("Explore sample workspace","open-preview")+button("Sign out / use another account","sign-out")+'</div><p class="hint">To use Google instead of email sign-in, sign out first and select Continue with Google. Your existing request remains unchanged.</p></main></div>';
+ return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">ACCESS REQUEST</span><h1>Waiting for approval.</h1><p>Your membership request for Team '+e(state.team)+' has been received. A team administrator must approve access before you can view private information.</p>'+notice('Nothing from the team workspace is available until membership is approved.')+'<div class="access-account"><span>Signed in as</span><b>'+e(state.user?.email||"Verified account")+'</b></div><div class="access-actions">'+button("Check again","refresh-access","primary")+button("Explore interactive demo (no account)","open-preview","primary")+button("Sign out / use another account","sign-out")+'</div><p class="hint">To use Google instead of email sign-in, sign out first and select Continue with Google. Your existing request remains unchanged.</p></main></div>';
 }
 function selectionOptions(selected){
  return '<option value="">Unassigned</option>'+state.data.people.map(p=>'<option value="'+e(p.id)+'" '+(p.id===selected?"selected":"")+'>'+e(p.name)+' · '+e(p.group)+'</option>').join("");
 }
 function rejectedPage(){
- return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">TEAM MEMBERSHIP</span><h1>Access not approved.</h1><p>Your request to join Team '+e(state.team)+' was not approved. To correct a mistaken request or ask a question, speak with an authorized team mentor. Team information remains private.</p><div class="access-actions">'+button("Check status again","refresh-access","primary")+button("Explore sample workspace","open-preview")+button("Sign out","sign-out")+'</div></main></div>';
+ return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">TEAM MEMBERSHIP</span><h1>Access not approved.</h1><p>Your request to join Team '+e(state.team)+' was not approved. To correct a mistaken request or ask a question, speak with an authorized team mentor. Team information remains private.</p><div class="access-actions">'+button("Check status again","refresh-access","primary")+button("Explore interactive demo (no account)","open-preview","primary")+button("Sign out","sign-out")+'</div></main></div>';
 }
 function connectionPage(){
- return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">CONNECTION ISSUE</span><h1>Could not load your workspace.</h1><p>Blueprint could not fetch the latest information from the team database. Your membership is unchanged.</p>'+notice('<b>Details:</b> '+e(state.error||"Please try again."))+'<div class="access-actions">'+button("Retry connection","refresh-access","primary")+button("Explore sample workspace","open-preview")+button("Sign out","sign-out")+'</div></main></div>';
+ return '<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div>'+button("Switch team","switch-team")+'</div><main class="landing-inner signin"><span class="eyebrow">CONNECTION ISSUE</span><h1>Could not load your workspace.</h1><p>Blueprint could not fetch the latest information from the team database. Your membership is unchanged.</p>'+notice('<b>Details:</b> '+e(state.error||"Please try again."))+'<div class="access-actions">'+button("Retry connection","refresh-access","primary")+button("Explore interactive demo (no account)","open-preview","primary")+button("Sign out","sign-out")+'</div></main></div>';
 }
 function modal(){
  if(!state.modal)return "";
@@ -659,7 +663,7 @@ function modal(){
 }
 
 function render(){
- if(state.loading){app.innerHTML='<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div></div><main class="landing-inner"><span class="eyebrow">LOADING WORKSPACE</span><h1>Setting things up.</h1></main></div>';return;}
+ if(state.loading){app.innerHTML='<div class="landing"><div class="landing-top"><div class="wordmark"><span class="logo">b.</span>blueprint<span class="period">.</span></div></div><main class="landing-inner"><span class="eyebrow">LOADING WORKSPACE</span><h1>Setting things up.</h1><p class="landing-intro">Prefer to explore without signing in? Open the independent sample workspace.</p>'+previewLink()+'</main></div>';return;}
  if(!state.team){app.innerHTML=landing();return;}
  if(state.mode==="live"&&(!state.user||!state.member)){app.innerHTML=authPage();return;}
  if(state.mode==="live"&&state.member?.status==="pending"){app.innerHTML=waitingPage();return;}
@@ -709,7 +713,7 @@ async function refresh(quiet=false){
  if(!quiet&&!state.data){state.loading=true;render();}
  try{
   const user=await getUser();
-  if(state.team!==requestedTeam)return;
+  if(state.team!==requestedTeam||state.mode!=="live")return;
   state.user=user;
   state.member=user?await membership(requestedTeam,user.id):null;
   // School-domain-verified Google users can be added as basic Members by RLS.
@@ -755,7 +759,7 @@ async function refresh(quiet=false){
 
 async function chooseTeam(team){
  if(!teams.some(t=>t.id===team))return;
- stopLiveUpdates();state.rolePreview=null;state.team=team;sessionStorage.setItem("blueprint-selected-team",team);state.view="overview";state.channel="general";state.filter="all";state.taskScope="all";state.member=null;state.menu=false;
+ stopLiveUpdates();state.rolePreview=null;state.team=team;if(state.mode==="live")sessionStorage.setItem("blueprint-selected-team",team);else if(publicPreview||window.location?.search?.includes("preview=1"))window.history?.replaceState(null,"","?preview=1&team="+team);state.view="overview";state.channel="general";state.filter="all";state.taskScope="all";state.member=null;state.menu=false;
  await refresh();
 }
 async function dispatchAction(action){
@@ -764,15 +768,16 @@ async function dispatchAction(action){
  if(action==="switch-team"||action==="sign-out"||action==="exit-preview"){
   stopLiveUpdates();state.rolePreview=null;
   if(action==="sign-out"&&state.mode==="live"){try{await signOut();}catch(err){toast(err.message);}}
-  if(action==="exit-preview")state.mode="live";
+  if(action==="exit-preview"){state.mode=configured()?"live":"demo";if(window.location?.pathname)window.history?.replaceState(null,"",window.location.pathname);}
   state.team=null;state.member=null;state.data=null;state.profile=null;state.menu=false;state.modal=null;state.authNotice="";sessionStorage.removeItem("blueprint-selected-team");
   if(action==="sign-out")state.user=null;
   render();return;
  }
  if(action==="open-preview"){
-  stopLiveUpdates();state.rolePreview=null;state.mode="demo";state.team="1810";state.view="overview";state.user=null;state.member=null;state.profile=null;state.modal=null;state.menu=false;
-  sessionStorage.setItem("blueprint-selected-team","1810");
-  state.data=workspace("1810");render();return;
+  stopLiveUpdates();state.rolePreview=null;state.mode="demo";state.team=state.team||"1810";state.view="overview";state.user=null;state.member=null;state.profile=null;state.modal=null;state.menu=false;
+  state.loading=false;state.filter="all";state.taskScope="all";state.channel="general";
+  window.history?.replaceState(null,"","?preview=1&team="+state.team);
+  state.data=workspace(state.team);render();return;
  }
  if(action==="refresh-live"){await refresh(true);toast("Workspace refreshed.");return;}
  if(action==="menu"){state.menu=!state.menu;render();return;}

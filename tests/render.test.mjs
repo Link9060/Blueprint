@@ -250,3 +250,14 @@ test("pending and rejected screens provide secure exit and preview paths", async
  }
  assert.match(pending,/state\.user\?\.email/);
 });
+
+
+test("public demo opens directly without live authentication",async()=>{
+ let html="";const store=new Map();
+ globalThis.window={location:{search:"?preview=1&team=9316"},BLUEPRINT_CONFIG:{supabaseUrl:"https://example.supabase.co",supabasePublishableKey:"sb_publishable_sample"}};
+ globalThis.sessionStorage={getItem:()=>"1810",setItem(){},removeItem(){}};
+ globalThis.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ globalThis.document={getElementById:()=>({addEventListener(){},get innerHTML(){return html},set innerHTML(v){html=String(v)}}),addEventListener(){},querySelector:()=>null};
+ await import("../site/app.js?public-preview-test");
+ assert.match(html,/CUBATRONICS/);assert.match(html,/PUBLIC DEMO/);assert.match(html,/Explore a build season/);assert.match(html,/Subsystem readiness/);assert.doesNotMatch(html,/Setting things up/);
+});

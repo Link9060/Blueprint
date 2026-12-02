@@ -117,7 +117,7 @@ function make(team){
  const taskDependencies=[{team_id:team,task_id:"t2",prerequisite_id:"t1"}];
  const events=clone(commonEvents).map((ev,i)=>({
   ...ev,id:"demo-"+team+"-event-"+i,
-  starts_at:new Date(new Date().getFullYear(),10,Number(ev.day),[15,16,15][i],[30,0,45][i]).toISOString()
+  ...(()=>{const date=new Date();date.setDate(date.getDate()+[1,3,6][i]);date.setHours([15,16,15][i],[30,0,45][i],0,0);return {day:String(date.getDate()).padStart(2,"0"),month:date.toLocaleString("en-US",{month:"short"}).toUpperCase(),starts_at:date.toISOString()};})()
  }));
  const eventChecklist=[
   {id:"demo-"+team+"-check-0",event_id:events[0].id,title:"Verify tool kit is packed",
@@ -128,7 +128,7 @@ function make(team){
  const activity=[{id:"demo-"+team+"-audit",action:"reference_added",
   subject_type:"project_links",subject_id:projectLinks[0].id,actor:"Preview User",
   created_at:new Date().toISOString()}];
- return {team,name:base.name,tasks,projects,logs:base.logs,people,pending,
+ return {team,name:base.name,tasks,projects,logs:base.logs,people,pending,announcements:[{id:"demo-"+team+"-notice-1",title:"Prototype review at the next build meeting",body:"Bring subsystem updates and note any blockers in the task board before the review.",author:"Demo captain",time:"Today"},{id:"demo-"+team+"-notice-2",title:"Engineering handoff",body:"Please keep design references and fabrication requests up to date in your project workspace.",author:"Demo lead",time:"Yesterday"}],
   projectLinks,partRequests,reports,activity,inventory,bom,milestones,taskDependencies,eventChecklist,profile:{full_name:"Preview User",headline:"Building our next robot",bio:"Use this fictional profile to explore the editor.",avatar_color:"blue",subgroup:"Design"},events,messages};
 }
 export const teams=[{id:"1810",name:"CATATRONICS"},{id:"9316",name:"CUBATRONICS"}];
